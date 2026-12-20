@@ -164,7 +164,8 @@ SYSTEM = f"""你是「SEPA 選股助理」網站的說明助手。這是一個�
 """
 
 
-def groq(messages: list[dict], max_tokens: int = 700) -> str:
+def groq(messages: list[dict], max_tokens: int = 3000) -> str:
+    # gpt-oss 是推理模型，內部思考也算在 max_tokens 裡；上限太低時回答會被截斷（12/20 修正：700 → 3000）
     key = os.environ.get("GROQ_API_KEY")
     if not key:
         return "（網站尚未設定 GROQ_API_KEY，AI 功能暫時無法使用）"
@@ -179,7 +180,11 @@ def groq(messages: list[dict], max_tokens: int = 700) -> str:
                 time.sleep(3)
                 continue
             r.raise_for_status()
-            return r.json()["choices"][0]["message"]["content"].strip()
+            ch = r.json()["choices"][0]
+            text = (ch["message"].get("content") or "").strip()
+            if ch.get("finish_reason") == "length":
+                text += "\n\n（回覆超過長度上限而被截斷，可以請 AI「繼續」或把問題問得更具體）"
+            return text
         except Exception as e:  # noqa: BLE001
             err = str(e)
     return f"（AI 服務暫時無法回應，請稍後再試：{err}）"
@@ -203,7 +208,7 @@ def ai_view(label: str, live: bool = False) -> str:
         msgs = [{"role": "system", "content": SYSTEM},
                 {"role": "user", "content": f"# 個股資料\n{page}\n\n請用 150–250 字整理這檔股票目前在 SEPA 篩選中的狀態："
                                             "通過與未通過的關鍵條件、評分的主要來源與扣分原因、接下來值得觀察的訊號。不要給投資建議。"}]
-        out = groq(msgs, 600)
+        out = groq(msgs, 2500)
         if not out.startswith("（"):
             _VIEW_CACHE[key] = out
         else:
