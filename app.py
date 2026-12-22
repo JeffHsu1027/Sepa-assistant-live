@@ -27,7 +27,7 @@ MAX_QUESTIONS = 20          # 每個瀏覽工作階段最多提問次數
 DISCLAIMER = "⚠️ **學術專題、非投資建議。** 本網站是成大資工「生成式 AI」課程期末專題，所有內容只用來展示篩選方法，不構成任何買賣建議。"
 
 TIERS = ["準備買進", "密切留意", "觀察"]
-VIEW_CHOICES = ["三級名單", "準備買進", "密切留意", "觀察", "通過趨勢樣板", "全部股票"]
+
 
 
 # ---------------------------------------------------------------- 資料
@@ -60,6 +60,11 @@ TIER_ORDER = {t: i for i, t in enumerate(TIERS)}
 SNAP["_o"] = SNAP["tier_label"].map(TIER_ORDER).fillna(9)
 SNAP = SNAP.sort_values(["_o", "score", "rs_rating"], ascending=[True, False, False]).drop(columns="_o")
 INDUSTRIES = ["全部"] + sorted(SNAP["industry"].dropna().unique().tolist())
+_F = META["funnel"]  # 範圍選項與篩選漏斗一一對應
+VIEW_CHOICES = [(f"全部普通股（{_F['all']}）", "all"), (f"→ 股票池（{_F['pool']}）", "pool"),
+                (f"→ 趨勢樣板與 RS（{_F['trend']}）", "trend"), (f"→ 基本面＝三級名單（{_F['fund']}）", "fund"),
+                (f"　準備買進（{_F['準備買進']}）", "準備買進"), (f"　密切留意（{_F['密切留意']}）", "密切留意"),
+                (f"　觀察（{_F['觀察']}）", "觀察")]
 LABELS = SNAP["label"].tolist()
 
 
@@ -89,12 +94,14 @@ def header_md() -> str:
 # ---------------------------------------------------------------- 名單
 def table(view: str, market: str, industry: str, min_score: float, query: str) -> pd.DataFrame:
     d = SNAP
-    if view == "三級名單":
+    if view == "pool":
+        d = d[d["liquid"] == True]  # noqa: E712
+    elif view == "trend":
+        d = d[d["trend_pass"] == True]  # noqa: E712
+    elif view == "fund":
         d = d[d["tier_label"].isin(TIERS)]
     elif view in TIERS:
         d = d[d["tier_label"] == view]
-    elif view == "通過趨勢樣板":
-        d = d[d["trend_pass"] == True]  # noqa: E712
     if market != "全部":
         d = d[d["market"] == ("twse" if market == "上市" else "tpex")]
     if industry != "全部":
@@ -265,12 +272,12 @@ with gr.Blocks(title="SEPA 選股助理") as demo:
         with gr.Tab("選股名單", id="list"):
             with gr.Row():
                 q = gr.Textbox(label="搜尋代號或名稱", placeholder="例如 2395 或 研華", scale=2)
-                view = gr.Dropdown(VIEW_CHOICES, value="三級名單", label="範圍")
+                view = gr.Dropdown(VIEW_CHOICES, value="fund", label="範圍（對應篩選漏斗）")
                 mkt = gr.Dropdown(["全部", "上市", "上櫃"], value="全部", label="市場")
                 ind = gr.Dropdown(INDUSTRIES, value="全部", label="產業")
                 ms = gr.Slider(0, 100, value=0, step=5, label="最低評分")
             gr.Markdown("點選表格中的任一列，可到「個股」分頁查看詳細內容。📄 表示有 Wiki 頁（含新聞統整與分析）。")
-            grid = gr.Dataframe(value=table("三級名單", "全部", "全部", 0, ""), interactive=False, wrap=True)
+            grid = gr.Dataframe(value=table("fund", "全部", "全部", 0, ""), interactive=False, wrap=True)
         with gr.Tab("個股", id="stock"):
             pick = gr.Dropdown(LABELS, value=None, label="選擇股票（可輸入代號或名稱搜尋）", filterable=True)
             with gr.Row():
